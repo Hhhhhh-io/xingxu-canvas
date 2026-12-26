@@ -1,0 +1,33 @@
+name: Sync plugins
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync plugin registry from upstream
+        run: |
+          base="https://cdn.jsdelivr.net/gh/basketikun/infinite-canvas@plugins-dist"
+          curl -fsSL "$base/official-plugins.json" -o official-plugins.json
+          python3 - <<'PY'
+          import json, urllib.request
+          base = "https://cdn.jsdelivr.net/gh/basketikun/infinite-canvas@plugins-dist/"
+          data = json.load(open("official-plugins.json"))
+          for p in data.get("plugins", []):
+              entry = p.get("entry")
+              if entry and "/" not in entry:
+                  urllib.request.urlretrieve(base + entry, entry)
+                  print("synced", entry)
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "chore: sync plugin registry"
+          git push
